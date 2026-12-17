@@ -187,7 +187,7 @@ ARABIC_FONT_URL = (
     "https://raw.githubusercontent.com/google/fonts/main/ofl/amiri/Amiri-Regular.ttf"
 )
 LATIN_FONT_URL = (
-    "https://raw.githubusercontent.com/google/fonts/main/ofl/notosans/NotoSans%5Bwght%5D.ttf"
+    "https://raw.githubusercontent.com/google/fonts/main/ofl/notosans/NotoSans%5Bwdth%2Cwght%5D.ttf"
 )
 
 
