@@ -1,0 +1,6 @@
+streamlit
+groq
+ddgs
+requests
+beautifulsoup4
+pycountry
