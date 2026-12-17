@@ -36,11 +36,16 @@ if not API_KEYS:
 
 
 def ask_groq(prompt, max_tokens=3500):
-    """Use the last working Groq key and fail over to the next key if needed."""
-    start = st.session_state.get("key_index", 0)
+    """Use the last working Groq key; fail over only when it raises an API error."""
+    if not API_KEYS:
+        raise RuntimeError("No Groq API keys are configured.")
+
+    preferred = st.session_state.get("working_key_index", 0) % len(API_KEYS)
     last_error = None
+
+    # Try the preferred key first. Only move to another key after an API error.
     for step in range(len(API_KEYS)):
-        i = (start + step) % len(API_KEYS)
+        i = (preferred + step) % len(API_KEYS)
         try:
             client = groq.Groq(api_key=API_KEYS[i], max_retries=0)
             response = client.chat.completions.create(
@@ -49,12 +54,25 @@ def ask_groq(prompt, max_tokens=3500):
                 max_completion_tokens=max_tokens,
                 reasoning_effort="low",
             )
-            st.session_state.key_index = i
-            return response.choices[0].message.content.strip()
+            content = response.choices[0].message.content
+            if not content:
+                raise RuntimeError("Groq returned an empty response.")
+
+            # Remember the key that worked; keep using it for future requests.
+            st.session_state.working_key_index = i
+            return content.strip()
+
         except groq.APIError as exc:
-            logging.warning("Groq key %d failed: %s", i + 1, type(exc).__name__)
+            logging.warning(
+                "Groq request failed with configured key %d/%d (%s); trying the next key.",
+                i + 1, len(API_KEYS), type(exc).__name__
+            )
             last_error = exc
-    raise last_error
+
+    raise RuntimeError(
+        f"All {len(API_KEYS)} configured Groq API keys failed. "
+        f"Last error type: {type(last_error).__name__ if last_error else 'Unknown'}."
+    ) from last_error
 
 
 def get_languages():
@@ -384,4 +402,3 @@ with st.expander("ℹ️ About CoChef", expanded=False):
             st.info("README.md is empty.")
     else:
         st.warning("README.md was not found. Place README.md in the same folder as CoChef.py.")
-    
