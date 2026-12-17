@@ -300,7 +300,7 @@ selected_code = st.session_state.get("app_language", language_codes[default_lang
 if selected_code not in languages:
     selected_code = language_codes[default_language_index]
 selected_language = languages[selected_code]
-T = translate_interface(selected_language, selected_code)
+T = {**UI_TEXT, **translate_interface(selected_language, selected_code)}
 
 # Sidebar language picker
 with st.sidebar:
@@ -316,7 +316,7 @@ with st.sidebar:
 # Streamlit reruns the script after a language change; T will then be rebuilt
 # from the newly selected value at the top of the next run.
 selected_language = languages[selected_code]
-T = translate_interface(selected_language, selected_code)
+T = {**UI_TEXT, **translate_interface(selected_language, selected_code)}
 
 # Apply direction and alignment according to the selected language.
 is_rtl = selected_code in {"ar", "fa", "ur", "he"}
