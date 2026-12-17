@@ -75,6 +75,41 @@ def ask_groq(prompt, max_tokens=3500):
     ) from last_error
 
 
+def transcribe_voice(audio_file):
+    """Transcribe a recorded dish name, failing over only when a key errors."""
+    if not API_KEYS:
+        raise RuntimeError("No Groq API keys are configured.")
+
+    preferred = st.session_state.get("working_key_index", 0) % len(API_KEYS)
+    last_error = None
+    audio_payload = (audio_file.name or "voice_input.wav", audio_file.getvalue())
+
+    for step in range(len(API_KEYS)):
+        i = (preferred + step) % len(API_KEYS)
+        try:
+            client = groq.Groq(api_key=API_KEYS[i], max_retries=0)
+            transcription = client.audio.transcriptions.create(
+                file=audio_payload,
+                model="whisper-large-v3-turbo",
+                response_format="text",
+            )
+            text = transcription if isinstance(transcription, str) else getattr(transcription, "text", "")
+            if not text or not text.strip():
+                raise RuntimeError("No speech was recognized. Please try recording again.")
+            st.session_state.working_key_index = i
+            return text.strip()
+        except groq.APIError as exc:
+            logging.warning(
+                "Groq transcription failed with configured key %d/%d (%s); trying the next key.",
+                i + 1, len(API_KEYS), type(exc).__name__
+            )
+            last_error = exc
+
+    raise RuntimeError(
+        f"Voice transcription failed with all {len(API_KEYS)} configured Groq API keys."
+    ) from last_error
+
+
 def get_languages():
     """Return languages Python can identify through the optional pycountry package."""
     languages = {}
@@ -102,6 +137,10 @@ UI_TEXT = {
     "language_label": "App language",
     "dish_label": "What would you like to cook?",
     "dish_placeholder": "For example: koshari",
+    "voice_label": "Or say the dish name",
+    "transcribe_voice": "🎙️ Use voice input",
+    "voice_loading": "Transcribing your voice...",
+    "voice_error": "Could not recognize your voice. Please try again or type the dish name.",
     "servings_label": "Number of servings",
     "start": "Get recipe",
     "loading": "Preparing your recipe...",
@@ -245,8 +284,11 @@ def make_pdf(dish, recipe, sources, language_code):
         write(line, 16 if line.startswith("#") else 13)
     write("")
     write("Sources" if language_code != "ar" else "المصادر", 16)
-    for result in sources:
-        write(f"• {result['title']}", 11, result["href"])
+    if sources:
+        for result in sources:
+            write(f"• {result['title']}", 11, result["href"])
+    else:
+        write("No sources", 11)
     return bytes(pdf.output())
 
 
@@ -327,6 +369,18 @@ if suggestion := st.session_state.get("country_dish_suggestion"):
 
 st.divider()
 
+# Optional voice input: record the dish name and transcribe it with Groq Whisper.
+voice_recording = st.audio_input(T["voice_label"])
+if st.button(T["transcribe_voice"], disabled=voice_recording is None):
+    try:
+        with st.spinner(T["voice_loading"]):
+            recognized_dish = transcribe_voice(voice_recording)
+            st.session_state.dish_input = recognized_dish
+            st.success(f"Recognized: {recognized_dish}")
+    except Exception:
+        logging.exception("Voice transcription failed")
+        st.error(T["voice_error"])
+
 with st.form("dish_form"):
     dish = st.text_input(
         T["dish_label"], placeholder=T["dish_placeholder"], key="dish_input"
@@ -360,8 +414,11 @@ if submitted and dish.strip():
             st.session_state.result = {
                 "dish": dish,
                 "recipe": recipe,
-                "links": "\n".join(
-                    f"- [{result['title']}]({result['href']})" for result in results
+                "links": (
+                    "\n".join(
+                        f"- [{result['title']}]({result['href']})" for result in results
+                    )
+                    if results else "No sources"
                 ),
                 "pdf": make_pdf(dish, recipe, results, selected_code),
                 "language_code": selected_code,
