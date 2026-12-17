@@ -1,6 +1,7 @@
 streamlit
 groq
-ddgs
 requests
 beautifulsoup4
+duckduckgo-search
+fpdf2
 pycountry
